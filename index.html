@@ -1,0 +1,598 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON DRIFTER 3D</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050510;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; /* スマホでのスワイプスクロール防止 */
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* UIの裏のキャンバスのイベントを通過させる */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+        }
+
+        .hud {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 40px;
+            box-sizing: border-box;
+            font-size: 24px;
+            font-weight: bold;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+
+        .hud.visible {
+            opacity: 1;
+        }
+
+        .hud span {
+            color: #fff;
+        }
+        .hud-value {
+            color: #0ff !important;
+        }
+
+        #start-screen, #game-over-screen {
+            background: rgba(5, 5, 16, 0.8);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid #f0f;
+            box-shadow: 0 0 20px #f0f, inset 0 0 20px #f0f;
+            text-align: center;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+            transition: opacity 0.5s, transform 0.5s;
+        }
+
+        #game-over-screen {
+            display: none;
+            opacity: 0;
+            transform: scale(0.8);
+        }
+
+        h1 {
+            font-size: 48px;
+            margin: 0 0 20px 0;
+            color: #fff;
+            text-shadow: 0 0 10px #f0f, 0 0 20px #f0f, 0 0 40px #f0f;
+            letter-spacing: 5px;
+            font-style: italic;
+        }
+
+        p {
+            font-size: 18px;
+            color: #ccc;
+            margin-bottom: 30px;
+            line-height: 1.5;
+        }
+
+        .controls-info {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            font-size: 14px;
+            color: #0ff;
+        }
+
+        button {
+            background: transparent;
+            color: #0ff;
+            font-size: 24px;
+            font-weight: bold;
+            padding: 15px 40px;
+            border: 2px solid #0ff;
+            border-radius: 5px;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 0 10px #0ff, inset 0 0 10px #0ff;
+            transition: all 0.2s;
+            text-shadow: 0 0 5px #0ff;
+        }
+
+        button:hover {
+            background: #0ff;
+            color: #000;
+            box-shadow: 0 0 20px #0ff, inset 0 0 20px #0ff;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        .final-score {
+            font-size: 36px;
+            color: #0ff;
+            text-shadow: 0 0 10px #0ff;
+            margin-bottom: 30px;
+        }
+
+        /* モバイル用のタッチエリアガイド */
+        #touch-left, #touch-right {
+            position: absolute;
+            bottom: 0;
+            width: 50%;
+            height: 100%;
+            pointer-events: auto;
+            z-index: -1; /* UIの下 */
+        }
+        #touch-left { left: 0; }
+        #touch-right { right: 0; }
+        
+        @media (max-width: 768px) {
+            h1 { font-size: 32px; }
+            .hud { font-size: 18px; padding: 0 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="game-canvas"></canvas>
+
+    <!-- モバイル用タッチ領域 -->
+    <div id="touch-left"></div>
+    <div id="touch-right"></div>
+
+    <div id="ui-layer">
+        <!-- HUD -->
+        <div id="hud" class="hud">
+            <div>SCORE: <span id="score" class="hud-value">0</span></div>
+            <div>SPEED: <span id="speed-display" class="hud-value">1.0</span>x</div>
+        </div>
+
+        <!-- スタート画面 -->
+        <div id="start-screen">
+            <h1>NEON DRIFTER</h1>
+            <p>サイバー空間を駆け抜けろ！<br>迫りくる赤いクリスタルを避け続けろ。</p>
+            <div class="controls-info">
+                [PC]: A / D または ← / → キーで移動<br>
+                [Mobile]: 画面の左半分 / 右半分をタップ
+            </div>
+            <button id="start-btn">SYSTEM START</button>
+        </div>
+
+        <!-- ゲームオーバー画面 -->
+        <div id="game-over-screen">
+            <h1 style="color: #f00; text-shadow: 0 0 10px #f00, 0 0 20px #f00;">SYSTEM CRASH</h1>
+            <div class="final-score">SCORE: <span id="final-score">0</span></div>
+            <button id="retry-btn">REBOOT SYSTEM</button>
+        </div>
+    </div>
+
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- 変数宣言 ---
+        let scene, camera, renderer;
+        let playerGroup;
+        let gridHelper, gridHelper2;
+        let particles;
+        let obstacles = [];
+        
+        // ゲーム状態
+        let gameState = 'START'; // START, PLAYING, GAMEOVER
+        let score = 0;
+        let speed = 1.0;
+        const baseSpeed = 1.0;
+        const speedIncrement = 0.0005;
+        let obstacleSpawnTimer = 0;
+        let obstacleSpawnRate = 60; // フレーム単位
+        
+        // 入力状態
+        const keys = { left: false, right: false };
+        let touchInput = 0; // -1: left, 1: right, 0: none
+
+        // DOM要素
+        const uiStart = document.getElementById('start-screen');
+        const uiGameOver = document.getElementById('game-over-screen');
+        const uiHud = document.getElementById('hud');
+        const scoreEl = document.getElementById('score');
+        const speedEl = document.getElementById('speed-display');
+        const finalScoreEl = document.getElementById('final-score');
+        const btnStart = document.getElementById('start-btn');
+        const btnRetry = document.getElementById('retry-btn');
+        const touchLeft = document.getElementById('touch-left');
+        const touchRight = document.getElementById('touch-right');
+
+        // Web Audio API (簡易効果音)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'start') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            } else if (type === 'crash') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(10, audioCtx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            }
+        }
+
+        // --- 初期化 ---
+        function init() {
+            // Scene setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050510);
+            scene.fog = new THREE.FogExp2(0x050510, 0.03); // 遠くを暗くするフォグ
+
+            // Camera setup
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 5, 10);
+
+            // Renderer setup
+            renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('game-canvas'), antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+            dirLight.position.set(0, 10, 10);
+            scene.add(dirLight);
+
+            // 環境構築
+            createEnvironment();
+            createPlayer();
+
+            // イベントリスナー
+            window.addEventListener('resize', onWindowResize);
+            
+            // キーボード入力
+            window.addEventListener('keydown', (e) => {
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+            });
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            });
+
+            // タッチ入力 (スマホ対応)
+            touchLeft.addEventListener('touchstart', (e) => { e.preventDefault(); touchInput = -1; }, {passive: false});
+            touchLeft.addEventListener('touchend', (e) => { e.preventDefault(); touchInput = 0; }, {passive: false});
+            touchRight.addEventListener('touchstart', (e) => { e.preventDefault(); touchInput = 1; }, {passive: false});
+            touchRight.addEventListener('touchend', (e) => { e.preventDefault(); touchInput = 0; }, {passive: false});
+
+            // ボタン
+            btnStart.addEventListener('click', startGame);
+            btnRetry.addEventListener('click', startGame);
+
+            // ループ開始
+            animate();
+        }
+
+        function createEnvironment() {
+            // 動くネオングリッド床
+            gridHelper = new THREE.GridHelper(200, 100, 0xff00ff, 0xaa00aa);
+            gridHelper.position.y = -1;
+            scene.add(gridHelper);
+
+            // 宇宙/スピード感を出すパーティクル（星）
+            const particleCount = 1000;
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+            
+            for (let i = 0; i < particleCount * 3; i += 3) {
+                positions[i] = (Math.random() - 0.5) * 100;     // x
+                positions[i + 1] = Math.random() * 20;          // y
+                positions[i + 2] = (Math.random() - 0.5) * 100; // z
+            }
+            
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const material = new THREE.PointsMaterial({ 
+                color: 0x00ffff, 
+                size: 0.1,
+                transparent: true,
+                opacity: 0.8
+            });
+            
+            particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+        }
+
+        function createPlayer() {
+            playerGroup = new THREE.Group();
+
+            // 機体メインボディ
+            const bodyGeo = new THREE.BoxGeometry(2, 0.5, 4);
+            const bodyMat = new THREE.MeshStandardMaterial({ 
+                color: 0x111111, 
+                emissive: 0x00ffff, 
+                emissiveIntensity: 0.4,
+                roughness: 0.2,
+                metalness: 0.8
+            });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.25;
+            playerGroup.add(body);
+
+            // コックピット
+            const cockpitGeo = new THREE.BoxGeometry(1.2, 0.5, 1.5);
+            const cockpitMat = new THREE.MeshStandardMaterial({ 
+                color: 0x000000, 
+                roughness: 0.1,
+                metalness: 0.9
+            });
+            const cockpit = new THREE.Mesh(cockpitGeo, cockpitMat);
+            cockpit.position.set(0, 0.75, -0.5);
+            playerGroup.add(cockpit);
+
+            // エンジン発光部
+            const engineGeo = new THREE.BoxGeometry(1.6, 0.3, 0.2);
+            const engineMat = new THREE.MeshBasicMaterial({ color: 0xff00ff });
+            const engine = new THREE.Mesh(engineGeo, engineMat);
+            engine.position.set(0, 0.3, 2.1);
+            playerGroup.add(engine);
+
+            // ホバーパッド
+            const padGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.2, 16);
+            const padMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0x00ffff, emissiveIntensity: 0.8 });
+            
+            const positions = [
+                [-1, 0, -1.5], [1, 0, -1.5],
+                [-1, 0, 1.5],  [1, 0, 1.5]
+            ];
+            
+            positions.forEach(pos => {
+                const pad = new THREE.Mesh(padGeo, padMat);
+                pad.position.set(pos[0], pos[1], pos[2]);
+                playerGroup.add(pad);
+            });
+
+            scene.add(playerGroup);
+        }
+
+        function spawnObstacle() {
+            // 赤いクリスタル型の障害物
+            const geo = new THREE.OctahedronGeometry(1.5, 0);
+            const mat = new THREE.MeshStandardMaterial({ 
+                color: 0xff0000, 
+                emissive: 0xff0000, 
+                emissiveIntensity: 0.5,
+                wireframe: false
+            });
+            
+            // 外枠（ワイヤーフレーム）を重ねてかっこよくする
+            const wireMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true });
+            const obsMesh = new THREE.Mesh(geo, mat);
+            const wireMesh = new THREE.Mesh(geo, wireMat);
+            wireMesh.scale.set(1.05, 1.05, 1.05); // 少し大きくして重ねる
+            
+            const obsGroup = new THREE.Group();
+            obsGroup.add(obsMesh);
+            obsGroup.add(wireMesh);
+
+            // X位置をランダムに (道幅 -15 ~ 15 の間)
+            const x = (Math.random() - 0.5) * 30;
+            obsGroup.position.set(x, 0.5, -100); // 遠くに出現
+            
+            scene.add(obsGroup);
+            obstacles.push(obsGroup);
+        }
+
+        // --- ゲームコントロール ---
+        function startGame() {
+            playSound('start');
+            
+            // 状態リセット
+            score = 0;
+            speed = baseSpeed;
+            obstacleSpawnTimer = 0;
+            obstacleSpawnRate = 60;
+            playerGroup.position.set(0, 0, 0);
+            playerGroup.rotation.z = 0;
+            
+            // 既存の障害物を削除
+            obstacles.forEach(obs => scene.remove(obs));
+            obstacles = [];
+
+            // UI切り替え
+            uiStart.style.display = 'none';
+            uiGameOver.style.display = 'none';
+            uiGameOver.style.opacity = 0;
+            uiGameOver.style.transform = 'scale(0.8)';
+            uiHud.classList.add('visible');
+            
+            updateHUD();
+            gameState = 'PLAYING';
+        }
+
+        function gameOver() {
+            playSound('crash');
+            gameState = 'GAMEOVER';
+            
+            // 画面揺れエフェクト
+            let shake = 20;
+            const shakeInterval = setInterval(() => {
+                camera.position.x = (Math.random() - 0.5) * (shake / 10);
+                camera.position.y = 5 + (Math.random() - 0.5) * (shake / 10);
+                shake--;
+                if(shake <= 0) {
+                    clearInterval(shakeInterval);
+                    camera.position.set(0, 5, 10);
+                }
+            }, 16);
+
+            // UI切り替え
+            uiHud.classList.remove('visible');
+            finalScoreEl.innerText = Math.floor(score);
+            uiGameOver.style.display = 'block';
+            setTimeout(() => {
+                uiGameOver.style.opacity = 1;
+                uiGameOver.style.transform = 'scale(1)';
+            }, 50);
+        }
+
+        function updateHUD() {
+            scoreEl.innerText = Math.floor(score);
+            speedEl.innerText = speed.toFixed(2);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- メインループ ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (gameState === 'PLAYING') {
+                // --- プレイヤー移動 ---
+                const moveSpeed = 0.5;
+                let moveX = 0;
+                
+                if (keys.left || touchInput === -1) moveX = -moveSpeed;
+                if (keys.right || touchInput === 1) moveX = moveSpeed;
+
+                playerGroup.position.x += moveX;
+                
+                // 道幅の制限 (-18 ~ 18)
+                playerGroup.position.x = Math.max(-18, Math.min(18, playerGroup.position.x));
+                
+                // 傾き（ロール）エフェクト。移動している方向に傾く
+                const targetRotation = -moveX * 0.5;
+                playerGroup.rotation.z += (targetRotation - playerGroup.rotation.z) * 0.2;
+                
+                // 機体の上下のホバーリング揺れ
+                playerGroup.position.y = Math.sin(Date.now() * 0.005) * 0.2;
+
+                // --- 環境アニメーション ---
+                // グリッドをスクロールさせて手前に進んでいるように見せる
+                gridHelper.position.z += speed;
+                if (gridHelper.position.z > 2) {
+                    gridHelper.position.z -= 2; // ループ
+                }
+
+                // パーティクル（星）を手前に流す
+                const positions = particles.geometry.attributes.position.array;
+                for (let i = 2; i < positions.length; i += 3) {
+                    positions[i] += speed * 2;
+                    if (positions[i] > 20) {
+                        positions[i] = -100; // 後ろを過ぎたら奥へ再配置
+                    }
+                }
+                particles.geometry.attributes.position.needsUpdate = true;
+
+                // --- 障害物の処理 ---
+                obstacleSpawnTimer++;
+                if (obstacleSpawnTimer > obstacleSpawnRate) {
+                    spawnObstacle();
+                    obstacleSpawnTimer = 0;
+                    // スピードが上がるにつれて出現頻度を少し上げる
+                    obstacleSpawnRate = Math.max(20, 60 - (speed - 1) * 20); 
+                }
+
+                const playerBox = new THREE.Box3().setFromObject(playerGroup);
+                // 判定を少し甘くするためプレイヤーのBoxを縮小
+                playerBox.expandByScalar(-0.4); 
+
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    
+                    // 障害物を手前に移動
+                    obs.position.z += speed;
+                    
+                    // クリスタル自体を回転させる
+                    obs.children[0].rotation.y += 0.05;
+                    obs.children[0].rotation.x += 0.02;
+                    obs.children[1].rotation.y += 0.05;
+                    obs.children[1].rotation.x += 0.02;
+
+                    // 衝突判定
+                    const obsBox = new THREE.Box3().setFromObject(obs);
+                    // 障害物の判定も少し甘くする
+                    obsBox.expandByScalar(-0.2);
+
+                    if (playerBox.intersectsBox(obsBox)) {
+                        gameOver();
+                    }
+
+                    // カメラの後ろを過ぎたら削除し、スコア加算
+                    if (obs.position.z > 15) {
+                        scene.remove(obs);
+                        obstacles.splice(i, 1);
+                        score += 100 * speed;
+                    }
+                }
+
+                // --- スコアとスピードの更新 ---
+                speed += speedIncrement;
+                score += speed * 0.1; // 走っているだけでも少しスコアが入る
+                
+                if (Math.floor(score) % 10 === 0) {
+                    updateHUD();
+                }
+
+                // カメラを少しプレイヤーの動きに追従させる（ダイナミック感）
+                camera.position.x += (playerGroup.position.x * 0.3 - camera.position.x) * 0.1;
+                camera.lookAt(playerGroup.position.x * 0.1, 0, -50);
+            } else if (gameState === 'START') {
+                // タイトル画面での背景アニメーション
+                gridHelper.position.z += 0.1;
+                if (gridHelper.position.z > 2) gridHelper.position.z -= 2;
+                playerGroup.position.y = Math.sin(Date.now() * 0.002) * 0.5 + 0.5;
+                camera.lookAt(0,0,-50);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ページロード完了後に初期化
+        window.onload = init;
+
+    </script>
+</body>
+</html>
+
+```
